@@ -1,6 +1,12 @@
 .gradle
 build
 out
+.git/
+Dockerfile*
+.dockerignore
+*.log*
+.env*
+coverage/
 .idea
 *.iml
 .DS_Store

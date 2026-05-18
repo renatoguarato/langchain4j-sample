@@ -45,6 +45,17 @@ On first startup, `ollama-init` pulls the embedding model defined by `EMBEDDING_
 
 ## Example Flow
 
+Start a reusable chat session:
+
+```bash
+curl --request POST 'http://localhost:8080/api/v1/chat/sessions' \
+  --header 'Content-Type: application/json' \
+  --data '{"title":"LangChain4j questions"}'
+```
+
+The response includes `sessionId`. You can also omit `sessionId` on the first
+completion request and the API will create a session implicitly.
+
 Upload a knowledge document:
 
 ```bash
@@ -59,6 +70,7 @@ Ask a grounded question:
 curl --request POST 'http://localhost:8080/api/v1/chat/completions' \
   --header 'Content-Type: application/json' \
   --data '{
+    "sessionId": "replace-with-session-id",
     "messages": [
       { "role": "USER", "content": "What does the uploaded document say about LangChain4j?" }
     ],
@@ -76,8 +88,28 @@ curl --request POST 'http://localhost:8080/api/v1/chat/completions' \
 
 The response now includes:
 
+- `session`
 - `retrievalUsed`
 - `sources`
+
+Continue the same conversation:
+
+```bash
+curl --request POST 'http://localhost:8080/api/v1/chat/completions' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "sessionId": "replace-with-session-id",
+    "messages": [
+      { "role": "USER", "content": "Can you summarize that in one sentence?" }
+    ]
+  }'
+```
+
+Inspect session history:
+
+```bash
+curl 'http://localhost:8080/api/v1/chat/sessions/replace-with-session-id/messages'
+```
 
 ## Main Configuration
 

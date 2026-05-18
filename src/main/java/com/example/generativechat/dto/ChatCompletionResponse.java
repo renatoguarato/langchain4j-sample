@@ -10,6 +10,7 @@ public record ChatCompletionResponse(
         TokenUsageResponse tokenUsage,
         Instant createdAt,
         boolean retrievalUsed,
-        java.util.List<RagSourceResponse> sources
+        java.util.List<RagSourceResponse> sources,
+        ChatSessionResponse session
 ) {
 }

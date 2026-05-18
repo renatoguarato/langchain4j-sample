@@ -1,7 +1,15 @@
 .gradle/
 build/
 out/
+target/
+*.class
+*.jar
+*.log
+.env*
+*.tmp
+*.swp
 *.iml
 .idea/
+.vscode/
 .DS_Store
-
+Thumbs.db
