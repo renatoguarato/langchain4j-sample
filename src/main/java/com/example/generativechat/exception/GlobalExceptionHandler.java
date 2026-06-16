@@ -1,6 +1,7 @@
 package com.example.generativechat.exception;
 
 import com.example.generativechat.dto.ErrorResponse;
+import com.example.generativechat.session.SessionNotFoundException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -36,6 +37,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(ResourceNotFoundException ex) {
+        return buildResponse(HttpStatus.NOT_FOUND, ex.getMessage(), Map.of());
+    }
+
+    @ExceptionHandler(SessionNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleSessionNotFound(SessionNotFoundException ex) {
         return buildResponse(HttpStatus.NOT_FOUND, ex.getMessage(), Map.of());
     }
 

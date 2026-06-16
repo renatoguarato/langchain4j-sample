@@ -20,3 +20,20 @@ create table if not exists knowledge_chunk (
 create index if not exists idx_knowledge_chunk_document on knowledge_chunk(document_id);
 create index if not exists idx_knowledge_chunk_embedding_hnsw
     on knowledge_chunk using hnsw (embedding vector_cosine_ops);
+
+create table if not exists chat_session (
+    id          uuid primary key,
+    created_at  timestamp with time zone not null default now()
+);
+
+create table if not exists chat_message (
+    id          bigserial primary key,
+    session_id  uuid not null references chat_session(id) on delete cascade,
+    role        varchar(16) not null,
+    content     text not null,
+    position    integer not null,
+    created_at  timestamp with time zone not null default now()
+);
+
+create index if not exists idx_chat_message_session
+    on chat_message(session_id, position);

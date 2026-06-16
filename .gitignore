@@ -5,3 +5,6 @@ out/
 .idea/
 .DS_Store
 
+.kiro
+.specify
+specs
