@@ -1,0 +1,298 @@
+openapi: 3.0.3
+info:
+  title: Generative Chat API - RAG Document Management
+  version: 1.0.0
+paths:
+  /api/v1/rag/documents:
+    post:
+      summary: Upload and index a RAG document with metadata
+      operationId: uploadRagDocument
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                title:
+                  type: string
+                  maxLength: 255
+                source:
+                  type: string
+                  maxLength: 255
+                category:
+                  type: string
+                  maxLength: 255
+                tags:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Document indexed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RagDocumentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /api/v1/rag/documents/{id}:
+    get:
+      summary: Get one RAG document
+      operationId: getRagDocument
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: Document metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RagDocumentResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      summary: Update RAG document metadata
+      operationId: updateRagDocumentMetadata
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RagDocumentMetadataUpdateRequest'
+      responses:
+        '200':
+          description: Updated document metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RagDocumentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/rag/documents/{id}/chunks:
+    get:
+      summary: Inspect indexed chunks for one RAG document
+      operationId: getRagDocumentChunks
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: Ordered document chunks
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RagDocumentChunksResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/rag/documents/{id}/reindex:
+    post:
+      summary: Reprocess and reindex one RAG document
+      operationId: reindexRagDocument
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: Reprocess outcome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RagDocumentReindexResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/chat/completions:
+    post:
+      summary: Generate a chat completion with optional RAG metadata filters
+      operationId: createChatCompletion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatCompletionRequest'
+            examples:
+              sourceFilter:
+                value:
+                  messages:
+                    - role: USER
+                      content: "What changed in the onboarding policy?"
+                  rag:
+                    enabled: true
+                    topK: 4
+                    source: "policies"
+              tagFilter:
+                value:
+                  messages:
+                    - role: USER
+                      content: "Summarize the Java guidance."
+                  rag:
+                    enabled: true
+                    tags: ["java", "backend"]
+      responses:
+        '200':
+          description: Completion generated
+components:
+  parameters:
+    DocumentId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+  responses:
+    BadRequest:
+      description: Validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Document not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    RagDocumentMetadataUpdateRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 255
+          nullable: true
+        source:
+          type: string
+          maxLength: 255
+        category:
+          type: string
+          maxLength: 255
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+    RagDocumentResponse:
+      type: object
+      required: [id, filename, contentType, source, tags, status, chunkCount, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        filename:
+          type: string
+        contentType:
+          type: string
+        title:
+          type: string
+          nullable: true
+        source:
+          type: string
+        category:
+          type: string
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+          enum: [PROCESSING, INDEXED, FAILED]
+        failureMessage:
+          type: string
+          nullable: true
+        chunkCount:
+          type: integer
+          minimum: 0
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        indexedAt:
+          type: string
+          format: date-time
+          nullable: true
+    RagDocumentChunksResponse:
+      type: object
+      required: [document, chunks]
+      properties:
+        document:
+          $ref: '#/components/schemas/RagDocumentResponse'
+        chunks:
+          type: array
+          items:
+            $ref: '#/components/schemas/RagDocumentChunkResponse'
+    RagDocumentChunkResponse:
+      type: object
+      required: [documentId, chunkIndex, contentPreview, createdAt]
+      properties:
+        documentId:
+          type: integer
+          format: int64
+        chunkIndex:
+          type: integer
+        contentPreview:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    RagDocumentReindexResponse:
+      type: object
+      required: [document, reindexed, message]
+      properties:
+        document:
+          $ref: '#/components/schemas/RagDocumentResponse'
+        reindexed:
+          type: boolean
+        message:
+          type: string
+    ChatCompletionRequest:
+      type: object
+      required: [messages]
+      properties:
+        messages:
+          type: array
+          items:
+            type: object
+        rag:
+          $ref: '#/components/schemas/RagOptionsRequest'
+    RagOptionsRequest:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        topK:
+          type: integer
+          minimum: 1
+        source:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+    ErrorResponse:
+      type: object
+      required: [timestamp, status, error, message, validations]
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        status:
+          type: integer
+        error:
+          type: string
+        message:
+          type: string
+        validations:
+          type: object
+          additionalProperties:
+            type: string
