@@ -55,6 +55,9 @@ public class AiProperties {
     @Valid
     private final Cors cors = new Cors();
 
+    @Valid
+    private final ChatSession chatSession = new ChatSession();
+
     public String getProvider() {
         return provider;
     }
@@ -153,6 +156,10 @@ public class AiProperties {
 
     public Cors getCors() {
         return cors;
+    }
+
+    public ChatSession getChatSession() {
+        return chatSession;
     }
 
     public static class Embedding {
@@ -337,6 +344,31 @@ public class AiProperties {
 
         public void setAllowedOrigins(List<String> allowedOrigins) {
             this.allowedOrigins = allowedOrigins;
+        }
+    }
+
+    public static class ChatSession {
+
+        @Min(1)
+        private Integer messageHistoryWindowSize = 50;
+
+        @Min(1)
+        private Integer maxMessagesPerSession = 10000;
+
+        public Integer getMessageHistoryWindowSize() {
+            return messageHistoryWindowSize;
+        }
+
+        public void setMessageHistoryWindowSize(Integer messageHistoryWindowSize) {
+            this.messageHistoryWindowSize = messageHistoryWindowSize;
+        }
+
+        public Integer getMaxMessagesPerSession() {
+            return maxMessagesPerSession;
+        }
+
+        public void setMaxMessagesPerSession(Integer maxMessagesPerSession) {
+            this.maxMessagesPerSession = maxMessagesPerSession;
         }
     }
 }

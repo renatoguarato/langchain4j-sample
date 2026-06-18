@@ -13,13 +13,23 @@ REST API in Java 21 with Spring Boot for chat completions and document-grounded 
 
 ## Endpoints
 
+### Chat
 - `GET /api/v1/health`
 - `GET /api/v1/chat/config`
-- `POST /api/v1/chat/completions`
-- `POST /api/v1/rag/documents`
-- `GET /api/v1/rag/documents`
-- `DELETE /api/v1/rag/documents/{id}`
-- `GET /api/v1/rag/health`
+- `POST /api/v1/chat/completions` - Send chat message (with optional session support)
+
+### Chat Sessions
+- `POST /api/v1/chat/sessions` - Create a new chat session
+- `GET /api/v1/chat/sessions` - List all chat sessions (with pagination)
+- `GET /api/v1/chat/sessions/{sessionId}` - Get session details
+- `DELETE /api/v1/chat/sessions/{sessionId}` - Delete a session and all its messages
+- `GET /api/v1/chat/sessions/{sessionId}/messages` - Get message history for a session
+
+### RAG (Retrieval-Augmented Generation)
+- `POST /api/v1/rag/documents` - Upload a document
+- `GET /api/v1/rag/documents` - List documents
+- `DELETE /api/v1/rag/documents/{id}` - Delete a document
+- `GET /api/v1/rag/health` - Check RAG service health
 
 ## Run With Docker Compose
 
@@ -79,6 +89,82 @@ The response now includes:
 - `retrievalUsed`
 - `sources`
 
+## Chat Sessions
+
+The API supports stateful chat conversations via sessions. Instead of sending the entire message history with each request, you can create a session and the server will maintain the conversation context.
+
+### Create a new session:
+
+```bash
+curl --request POST 'http://localhost:8080/api/v1/chat/sessions' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "title": "My Conversation",
+    "description": "Discussing LangChain4j features"
+  }'
+```
+
+Response:
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "title": "My Conversation",
+  "description": "Discussing LangChain4j features",
+  "createdAt": "2024-06-17T10:00:00Z",
+  "lastActivityAt": "2024-06-17T10:00:00Z"
+}
+```
+
+### Send a message within a session (first message):
+
+```bash
+curl --request POST 'http://localhost:8080/api/v1/chat/completions' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "messages": [
+      { "role": "USER", "content": "What is LangChain4j?" }
+    ],
+    "sessionId": "550e8400-e29b-41d4-a716-446655440000",
+    "options": {
+      "temperature": 0.7
+    }
+  }'
+```
+
+### Continue a conversation (subsequent messages):
+
+```bash
+curl --request POST 'http://localhost:8080/api/v1/chat/completions' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "messages": [],
+    "sessionId": "550e8400-e29b-41d4-a716-446655440000",
+    "options": {
+      "temperature": 0.7
+    }
+  }'
+```
+
+When `messages` is empty and `sessionId` is provided, the API will automatically load the conversation history and continue from there.
+
+### Get session message history:
+
+```bash
+curl --request GET 'http://localhost:8080/api/v1/chat/sessions/550e8400-e29b-41d4-a716-446655440000/messages'
+```
+
+### List all sessions:
+
+```bash
+curl --request GET 'http://localhost:8080/api/v1/chat/sessions?page=0&size=10'
+```
+
+### Delete a session:
+
+```bash
+curl --request DELETE 'http://localhost:8080/api/v1/chat/sessions/550e8400-e29b-41d4-a716-446655440000'
+```
+
 ## Main Configuration
 
 Chat model:
@@ -97,6 +183,13 @@ export EMBEDDING_MODEL="nomic-embed-text"
 export EMBEDDING_DIMENSIONS="768"
 export APP_RAG_TOP_K="4"
 export APP_RAG_MIN_SCORE="0.15"
+```
+
+Chat Sessions:
+
+```bash
+export APP_AI_CHAT_SESSION_MESSAGE_HISTORY_WINDOW_SIZE="50"
+export APP_AI_CHAT_SESSION_MAX_MESSAGES_PER_SESSION="10000"
 ```
 
 Database:

@@ -15,13 +15,16 @@ import com.example.generativechat.rag.RagChunk;
 import com.example.generativechat.rag.RagContext;
 import com.example.generativechat.rag.RagQueryOptions;
 import com.example.generativechat.rag.RagService;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
+import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.output.TokenUsage;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -32,28 +35,52 @@ public class DefaultChatService implements ChatService {
     private final ChatMessageMapper chatMessageMapper;
     private final AiProperties aiProperties;
     private final RagService ragService;
+    private final ChatSessionService chatSessionService;
+    private final ChatMessageService chatMessageService;
+    private final ObjectMapper objectMapper;
 
     public DefaultChatService(
             ChatModelGateway chatModelGateway,
             ChatMessageMapper chatMessageMapper,
             AiProperties aiProperties,
-            RagService ragService
+            RagService ragService,
+            ChatSessionService chatSessionService,
+            ChatMessageService chatMessageService,
+            ObjectMapper objectMapper
     ) {
         this.chatModelGateway = chatModelGateway;
         this.chatMessageMapper = chatMessageMapper;
         this.aiProperties = aiProperties;
         this.ragService = ragService;
+        this.chatSessionService = chatSessionService;
+        this.chatMessageService = chatMessageService;
+        this.objectMapper = objectMapper;
     }
 
     @Override
     public ChatCompletionResponse generate(ChatCompletionRequest request) {
+        // Load message history from session if sessionId provided and messages are empty
+        List<ChatMessageRequest> messagesToProcess = request.messages();
+        if (request.sessionId() != null && (request.messages() == null || request.messages().isEmpty())) {
+            messagesToProcess = loadSessionMessageHistory(request.sessionId());
+        } else if (messagesToProcess == null) {
+            messagesToProcess = new ArrayList<>();
+        }
+
         ChatModelSettings effectiveSettings = merge(chatModelGateway.currentSettings(), request.options());
-        RagContext ragContext = ragService.retrieve(extractLatestUserMessage(request.messages()), toRagQueryOptions(request.rag()));
-        List<ChatMessage> messages = enrichMessages(request, ragContext);
+        RagContext ragContext = ragService.retrieve(extractLatestUserMessage(messagesToProcess), toRagQueryOptions(request.rag()));
+        List<ChatMessage> messages = enrichMessages(messagesToProcess, ragContext);
         ChatResponse response = chatModelGateway.generate(
                 messages,
                 effectiveSettings
         );
+
+        // Persist messages to session if sessionId provided
+        if (request.sessionId() != null) {
+            persistMessageToSession(request.sessionId(), ChatMessageRole.USER, extractLatestUserMessage(messagesToProcess));
+            persistMessageToSession(request.sessionId(), ChatMessageRole.ASSISTANT, response.aiMessage().text(), response.tokenUsage());
+            chatSessionService.updateLastActivity(request.sessionId());
+        }
 
         return new ChatCompletionResponse(
                 effectiveSettings.provider(),
@@ -83,6 +110,31 @@ public class DefaultChatService implements ChatService {
                 aiProperties.getRag().getTopK(),
                 aiProperties.getEmbedding().getModel()
         );
+    }
+
+    private List<ChatMessageRequest> loadSessionMessageHistory(UUID sessionId) {
+        var messages = chatMessageService.getMessageHistory(sessionId, 50);
+        return messages.stream()
+                .map(msg -> new ChatMessageRequest(
+                        ChatMessageRole.valueOf(msg.role().toUpperCase()),
+                        msg.content()
+                ))
+                .toList();
+    }
+
+    private void persistMessageToSession(UUID sessionId, ChatMessageRole role, String content) {
+        persistMessageToSession(sessionId, role, content, null);
+    }
+
+    private void persistMessageToSession(UUID sessionId, ChatMessageRole role, String content, TokenUsage tokenUsage) {
+        var tokenJson = tokenUsage != null ? objectMapper.valueToTree(
+                new TokenUsageResponse(
+                        tokenUsage.inputTokenCount(),
+                        tokenUsage.outputTokenCount(),
+                        tokenUsage.totalTokenCount()
+                )
+        ) : null;
+        chatMessageService.saveMessage(sessionId, role.name().toLowerCase(), content, tokenJson);
     }
 
     private ChatModelSettings merge(ChatModelSettings current, ChatOptionsRequest options) {
@@ -133,8 +185,8 @@ public class DefaultChatService implements ChatService {
                 .orElse(null);
     }
 
-    private List<ChatMessage> enrichMessages(ChatCompletionRequest request, RagContext ragContext) {
-        List<ChatMessage> messages = new ArrayList<>(chatMessageMapper.toLangChainMessages(request.messages()));
+    private List<ChatMessage> enrichMessages(List<ChatMessageRequest> messagesToProcess, RagContext ragContext) {
+        List<ChatMessage> messages = new ArrayList<>(chatMessageMapper.toLangChainMessages(messagesToProcess));
         if (!ragContext.retrievalUsed() || ragContext.chunks().isEmpty()) {
             return messages;
         }
