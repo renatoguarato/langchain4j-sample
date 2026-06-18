@@ -1,0 +1,12 @@
+package com.example.generativechat.session;
+
+import java.time.Instant;
+import java.util.UUID;
+
+public record ChatSession(
+        UUID id,
+        String title,
+        Instant createdAt,
+        Instant updatedAt
+) {
+}

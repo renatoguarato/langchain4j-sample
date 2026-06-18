@@ -10,11 +10,16 @@ import com.example.generativechat.dto.ChatMessageRole;
 import com.example.generativechat.dto.RagOptionsRequest;
 import com.example.generativechat.dto.RagSourceResponse;
 import com.example.generativechat.dto.TokenUsageResponse;
+import com.example.generativechat.exception.ResourceNotFoundException;
 import com.example.generativechat.mapper.ChatMessageMapper;
 import com.example.generativechat.rag.RagChunk;
 import com.example.generativechat.rag.RagContext;
 import com.example.generativechat.rag.RagQueryOptions;
 import com.example.generativechat.rag.RagService;
+import com.example.generativechat.session.ChatMessageEntity;
+import com.example.generativechat.session.ChatSession;
+import com.example.generativechat.session.SessionMessageRepository;
+import com.example.generativechat.session.SessionRepository;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.model.chat.response.ChatResponse;
@@ -22,7 +27,9 @@ import dev.langchain4j.model.output.TokenUsage;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 @Service
@@ -32,28 +39,53 @@ public class DefaultChatService implements ChatService {
     private final ChatMessageMapper chatMessageMapper;
     private final AiProperties aiProperties;
     private final RagService ragService;
+    private final SessionRepository sessionRepository;
+    private final SessionMessageRepository sessionMessageRepository;
 
     public DefaultChatService(
             ChatModelGateway chatModelGateway,
             ChatMessageMapper chatMessageMapper,
             AiProperties aiProperties,
-            RagService ragService
+            RagService ragService,
+            SessionRepository sessionRepository,
+            SessionMessageRepository sessionMessageRepository
     ) {
         this.chatModelGateway = chatModelGateway;
         this.chatMessageMapper = chatMessageMapper;
         this.aiProperties = aiProperties;
         this.ragService = ragService;
+        this.sessionRepository = sessionRepository;
+        this.sessionMessageRepository = sessionMessageRepository;
     }
 
     @Override
+    @Transactional
     public ChatCompletionResponse generate(ChatCompletionRequest request) {
+        UUID sessionId = request.sessionId();
+        ChatSession session = null;
+
+        if (sessionId != null) {
+            session = sessionRepository.findById(sessionId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Session not found: " + sessionId));
+        }
+
+        // Build messages: session history + current request messages
+        List<ChatMessageRequest> allMessages = buildMessagesWithHistory(request.messages(), session);
+
         ChatModelSettings effectiveSettings = merge(chatModelGateway.currentSettings(), request.options());
-        RagContext ragContext = ragService.retrieve(extractLatestUserMessage(request.messages()), toRagQueryOptions(request.rag()));
-        List<ChatMessage> messages = enrichMessages(request, ragContext);
+        RagContext ragContext = ragService.retrieve(extractLatestUserMessage(allMessages), toRagQueryOptions(request.rag()));
+
+        ChatCompletionRequest enrichedRequest = new ChatCompletionRequest(allMessages, request.options(), request.rag(), sessionId);
+        List<ChatMessage> messages = enrichMessages(enrichedRequest, ragContext);
         ChatResponse response = chatModelGateway.generate(
                 messages,
                 effectiveSettings
         );
+
+        // Persist messages to session if sessionId provided
+        if (session != null) {
+            persistSessionMessages(sessionId, request.messages(), response.aiMessage().text());
+        }
 
         return new ChatCompletionResponse(
                 effectiveSettings.provider(),
@@ -63,7 +95,8 @@ public class DefaultChatService implements ChatService {
                 toTokenUsage(response.tokenUsage()),
                 Instant.now(),
                 ragContext.retrievalUsed() && !ragContext.chunks().isEmpty(),
-                toSources(ragContext.chunks())
+                toSources(ragContext.chunks()),
+                sessionId
         );
     }
 
@@ -178,5 +211,54 @@ public class DefaultChatService implements ChatService {
             return content;
         }
         return content.substring(0, maxLength) + "...";
+    }
+
+    private List<ChatMessageRequest> buildMessagesWithHistory(List<ChatMessageRequest> currentMessages, ChatSession session) {
+        if (session == null) {
+            return currentMessages;
+        }
+
+        List<ChatMessageEntity> history = sessionMessageRepository.findBySessionId(session.id());
+        if (history.isEmpty()) {
+            return currentMessages;
+        }
+
+        List<ChatMessageRequest> combined = new ArrayList<>();
+        for (ChatMessageEntity entity : history) {
+            ChatMessageRole role = ChatMessageRole.valueOf(entity.role());
+            combined.add(new ChatMessageRequest(role, entity.content()));
+        }
+        combined.addAll(currentMessages);
+        return combined;
+    }
+
+    private void persistSessionMessages(UUID sessionId, List<ChatMessageRequest> userMessages, String assistantContent) {
+        Instant now = Instant.now();
+        List<ChatMessageEntity> toSave = new ArrayList<>();
+
+        // Persist user messages from the current request
+        for (ChatMessageRequest msg : userMessages) {
+            toSave.add(new ChatMessageEntity(
+                    UUID.randomUUID(),
+                    sessionId,
+                    msg.role().name(),
+                    msg.content(),
+                    now
+            ));
+        }
+
+        // Persist assistant response
+        toSave.add(new ChatMessageEntity(
+                UUID.randomUUID(),
+                sessionId,
+                ChatMessageRole.ASSISTANT.name(),
+                assistantContent,
+                now
+        ));
+
+        sessionMessageRepository.saveAll(toSave);
+
+        // Update session's updatedAt
+        sessionRepository.updateTimestamp(sessionId);
     }
 }

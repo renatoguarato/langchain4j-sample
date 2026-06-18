@@ -10,6 +10,8 @@ import com.example.generativechat.rag.RagChunk;
 import com.example.generativechat.rag.RagContext;
 import com.example.generativechat.rag.RagQueryOptions;
 import com.example.generativechat.rag.RagService;
+import com.example.generativechat.session.SessionMessageRepository;
+import com.example.generativechat.session.SessionRepository;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
@@ -29,12 +31,14 @@ class DefaultChatServiceTest {
 
     private final ChatModelGateway chatModelGateway = mock(ChatModelGateway.class);
     private final RagService ragService = mock(RagService.class);
+    private final SessionRepository sessionRepository = mock(SessionRepository.class);
+    private final SessionMessageRepository sessionMessageRepository = mock(SessionMessageRepository.class);
     private DefaultChatService service;
 
     @BeforeEach
     void setUp() {
         AiProperties properties = new AiProperties();
-        service = new DefaultChatService(chatModelGateway, new ChatMessageMapper(), properties, ragService);
+        service = new DefaultChatService(chatModelGateway, new ChatMessageMapper(), properties, ragService, sessionRepository, sessionMessageRepository);
         when(chatModelGateway.currentSettings()).thenReturn(new ChatModelSettings(
                 "groq",
                 "https://api.groq.com/openai/v1",
@@ -54,7 +58,8 @@ class DefaultChatServiceTest {
         ChatCompletionRequest request = new ChatCompletionRequest(
                 List.of(new ChatMessageRequest(ChatMessageRole.USER, "What is RAG?")),
                 null,
-                new RagOptionsRequest(true, 3)
+                new RagOptionsRequest(true, 3),
+                null
         );
 
         when(ragService.retrieve("What is RAG?", new RagQueryOptions(true, 3))).thenReturn(new RagContext(true, List.of(

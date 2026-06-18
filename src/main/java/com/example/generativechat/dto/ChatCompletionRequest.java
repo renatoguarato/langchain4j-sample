@@ -7,6 +7,7 @@ import java.util.List;
 public record ChatCompletionRequest(
         @NotEmpty List<@Valid ChatMessageRequest> messages,
         @Valid ChatOptionsRequest options,
-        @Valid RagOptionsRequest rag
+        @Valid RagOptionsRequest rag,
+        java.util.UUID sessionId
 ) {
 }
