@@ -52,9 +52,10 @@ class DefaultChatServiceTest {
     @Test
     void shouldInjectRetrievedContextIntoChatMessages() {
         ChatCompletionRequest request = new ChatCompletionRequest(
-                List.of(new ChatMessageRequest(ChatMessageRole.USER, "What is RAG?")),
-                null,
-                new RagOptionsRequest(true, 3)
+            List.of(new ChatMessageRequest(ChatMessageRole.USER, "What is RAG?")),
+            null,
+            new RagOptionsRequest(true, 3),
+            null
         );
 
         when(ragService.retrieve("What is RAG?", new RagQueryOptions(true, 3))).thenReturn(new RagContext(true, List.of(

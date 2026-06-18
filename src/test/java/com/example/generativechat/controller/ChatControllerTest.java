@@ -42,6 +42,7 @@ class ChatControllerTest {
         ChatCompletionRequest request = new ChatCompletionRequest(
                 List.of(new ChatMessageRequest(ChatMessageRole.USER, "Explique SOLID em uma frase")),
                 null,
+                null,
                 null
         );
 
@@ -53,8 +54,10 @@ class ChatControllerTest {
                 new TokenUsageResponse(10, 15, 25),
                 Instant.parse("2026-04-04T12:00:00Z"),
                 true,
-                List.of(new RagSourceResponse(1L, "solid.md", 0, 0.91, "SOLID e um conjunto..."))
+                List.of(new RagSourceResponse(1L, "solid.md", 0, 0.91, "SOLID e um conjunto...")),
+                null
         );
+
 
         when(chatService.generate(any(ChatCompletionRequest.class))).thenReturn(response);
 

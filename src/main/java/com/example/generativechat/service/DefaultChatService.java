@@ -63,7 +63,8 @@ public class DefaultChatService implements ChatService {
                 toTokenUsage(response.tokenUsage()),
                 Instant.now(),
                 ragContext.retrievalUsed() && !ragContext.chunks().isEmpty(),
-                toSources(ragContext.chunks())
+            toSources(ragContext.chunks()),
+            null
         );
     }
 
